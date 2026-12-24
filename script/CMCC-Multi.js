@@ -1164,7 +1164,12 @@ async function main() {
     if ($request.url.indexOf("uamonekeylogin") >= 0 || $request.url.indexOf("uamrandcodelogin") >= 0) { captureTemplate(); return; }
     $done({}); return;
   }
-  const templates = loadTemplates();
+  let templates = loadTemplates();
+  const argRaw = (typeof $argument !== "undefined" && $argument != null) ? String($argument).trim().toLowerCase() : "";
+  if (argRaw.indexOf("only") === 0) {
+    const tail = argRaw.slice(4);
+    templates = templates.filter((t) => String(t.tel).slice(-4) === tail);
+  }
   if (!templates.length) {
     notify("CMCC check-in failed (multi)", "No template yet: log in in the CMCC app (one-key or SMS code), wait for the template-updated notification");
     $done();
