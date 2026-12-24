@@ -1186,6 +1186,12 @@ async function main() {
     const tail = argRaw.slice(4);
     templates = templates.filter((t) => String(t.tel).slice(-4) === tail);
   }
+  templates.sort((a, b) => String(a.tel).localeCompare(String(b.tel)));
+  if (argRaw.indexOf("slot") === 0) {
+    const idx = parseInt(argRaw.slice(4), 10);
+    templates = templates[idx] ? [templates[idx]] : [];
+    if (!templates.length) { log("no account in slot " + idx + ", skipping"); $done(); return; }
+  }
   if (!templates.length) {
     notify("CMCC check-in failed (multi)", "No template yet: log in in the CMCC app (one-key or SMS code), wait for the template-updated notification");
     $done();
@@ -1206,7 +1212,8 @@ async function main() {
     return;
   }
   const doneMap = parseJson($persistentStore.read(LAST_FULL_KEY) || "") || {};
-  const pending = templates.filter((t) => doneMap[telHash(t.tel)] !== todayStr());
+  let pending = templates.filter((t) => doneMap[telHash(t.tel)] !== todayStr());
+  if (!argRaw && pending.length > 1) pending = [pending[0]];
   if (!pending.length) {
     log("full run already done today for all accounts, skipping");
     notify("CMCC already ran today (multi)", "All " + templates.length + " account(s) already completed today; skipping");
