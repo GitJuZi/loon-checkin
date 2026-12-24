@@ -1197,6 +1197,7 @@ async function main() {
     $done();
     return;
   }
+  log("accounts stored " + templates.length + ", pending " + pending.length + ": " + pending.map((t) => String(t.tel).slice(-4)).join(","));
   const all = [];
   for (const tpl of pending) {
     try {
