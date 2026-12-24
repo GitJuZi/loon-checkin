@@ -1,0 +1,17 @@
+#!name = 中国移动签到（多号版）
+#!desc = 多号版：按号码分别保存登录模板，一键登录与短信验证码登录均可抓取；每日 00:01 逐号签到，周六 12:05 逐号抽奖。单号版保留不变，两版不要同时开启。
+#!author = Muse
+#!homepage = https://wx.10086.cn
+#!system = iOS,iPadOS
+#!loon_version = 3.5.1(988)
+#!category = 签到
+#!tag = 中国移动
+#!type = normal
+
+[Script]
+cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="CMCC Check-in", timeout=1200
+cron "5 12 * * 6" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "draw") with tag="CMCC Saturday Lottery", timeout=300
+request if ${url} ~= /^https:\/\/client\.app\.coc\.10086\.cn\/biz-orange\/LN\/uam(onekey|randcode)login\// && ${request.method} == "POST" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="CMCC Template Capture", timeout=10, requires_body=true
+
+[MitM]
+hostname = client.app.coc.10086.cn
