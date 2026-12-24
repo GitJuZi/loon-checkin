@@ -1,0 +1,16 @@
+#!name = CMCC Check-in Plus
+#!desc = Dual schedule: daily 00:01 full run (mints a fresh autoLogin session, checks in and claims rewards, then reuses the session for AI-bean tasks, top-tier 5/2/1.5/1 CNY phone-credit coupon exchange, weekly rating rewards, Wednesday recharge-day puzzles, bonus activities and the AI seedling activity; full run at most once per day), Saturday 12:05 lottery-only run. No keepalive. The login template is captured automatically on app cold start and stored only locally; it lasts about 30 days or until re-login, then cold-start the app to recapture.
+#!author = Muse
+#!homepage = https://wx.10086.cn
+#!system = iOS,iPadOS
+#!loon_version = 3.5.1(988)
+#!tag = checkin,tools
+#!type = normal
+
+[Script]
+cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC.js") with tag="CMCC Check-in", timeout=600
+cron "5 12 * * 6" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC.js", "draw") with tag="CMCC Saturday Lottery", timeout=300
+request if ${url} ~= /^https:\/\/client\.app\.coc\.10086\.cn\/biz-orange\/LN\/uamonekeylogin\// && ${request.method} == "POST" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC.js") with tag="CMCC Template Capture", timeout=10, requires_body=true
+
+[MitM]
+hostname = client.app.coc.10086.cn
