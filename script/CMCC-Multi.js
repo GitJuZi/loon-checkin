@@ -85,7 +85,7 @@ function md5(input) {
 }
 
 // ---------- HTTP ----------
-function http(method, url, headers, body) {
+function httpOnce(method, url, headers, body) {
   return new Promise((resolve, reject) => {
     const opts = { url, headers: headers || {}, timeout: 30000, node: "DIRECT", "auto-cookie": false, "auto-redirect": false };
     if (body != null) opts.body = body;
@@ -94,6 +94,18 @@ function http(method, url, headers, body) {
       else resolve({ status: response ? response.status : 0, headers: (response && response.headers) || {}, body: data || "" });
     });
   });
+}
+async function http(method, url, headers, body) {
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { return await httpOnce(method, url, headers, body); }
+    catch (e) {
+      lastErr = e;
+      if (!/timeout/i.test(String(e && e.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+  throw lastErr;
 }
 function headerVal(headers, name) {
   for (const k of Object.keys(headers || {})) if (k.toLowerCase() === name) return headers[k];
@@ -235,10 +247,14 @@ function apiHeaders(session) {
   };
 }
 async function markStatus(session) {
-  const r = await http("post", BASE + "/qwhdhub/api/mark/mark31/markstatus", apiHeaders(session), "{}");
-  const resp = parseJson(r.body) || {};
-  if (resp.code !== "SUCCESS") throw new Error("markstatus failed: " + (resp.code || "?") + " " + (resp.msg || ""));
-  return resp.data || {};
+  let resp = {};
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await http("post", BASE + "/qwhdhub/api/mark/mark31/markstatus", apiHeaders(session), "{}");
+    resp = parseJson(r.body) || {};
+    if (resp.code === "SUCCESS") return resp.data || {};
+    await new Promise((res) => setTimeout(res, 5000));
+  }
+  throw new Error("markstatus failed: " + (resp.code || "?") + " " + (resp.msg || ""));
 }
 
 // ---------- AI-bean tasks + coupon exchange (ported from upstream cmcc_extra/cmcc_gold) ----------
