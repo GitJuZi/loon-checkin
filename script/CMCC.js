@@ -1,4 +1,4 @@
-// CMCC daily check-in for Loon, v2.8, single account, dual schedule.
+// CMCC daily check-in for Loon, v2.9, single account, dual schedule.
 // Each run mints a fresh session via autoLogin from a captured template
 // (no keepalive), then checks in and claims rewards, reusing the same
 // session for AI-bean tasks, top-tier phone-credit coupon exchange
@@ -113,6 +113,9 @@ function captureTemplate() {
   try { plain = aesDec(b64dec(body), REQ_KEY, REQ_IV); } catch (e) {}
   const tpl = plain ? parseJson(plain) : null;
   if (!tpl || !tpl.xk || !tpl.tel) { log("decrypted body has no xk/tel, skipping capture"); $done({}); return; }
+  if (String(tpl.tel).slice(-4) === "9999" && String(tpl.prov) === "100") {
+    log("anonymous placeholder template, skipping capture"); $done({}); return;
+  }
   const prev = $persistentStore.read(TEMPLATE_KEY) || "";
   const text = JSON.stringify(tpl);
   if (prev !== text) {
