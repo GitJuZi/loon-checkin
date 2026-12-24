@@ -6,7 +6,8 @@ Personal Loon check-in plugins. More will be added over time.
 
 | App | Plugin | Install URL |
 | --- | --- | --- |
-| China Mobile | CMCC.plugin | https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/plugin/CMCC.plugin |
+| China Mobile (single) | CMCC.plugin | https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/plugin/CMCC.plugin |
+| China Mobile (multi) | CMCC-Multi.plugin | https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/plugin/CMCC-Multi.plugin |
 
 ## China Mobile
 
