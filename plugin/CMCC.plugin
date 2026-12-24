@@ -4,7 +4,8 @@
 #!homepage = https://wx.10086.cn
 #!system = iOS,iPadOS
 #!loon_version = 3.5.1(988)
-#!tag = checkin,tools
+#!category = 签到
+#!tag = 中国移动
 #!type = normal
 
 [Script]
