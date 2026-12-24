@@ -116,9 +116,9 @@ function captureTemplate() {
   if (String(tpl.tel).slice(-4) === "9999" && String(tpl.prov) === "100") {
     log("anonymous placeholder template, skipping capture"); $done({}); return;
   }
-  const prev = $persistentStore.read(TEMPLATE_KEY) || "";
+  const prev = parseJson($persistentStore.read(TEMPLATE_KEY) || "") || {};
   const text = JSON.stringify(tpl);
-  if (prev !== text) {
+  if (prev.xk !== tpl.xk) {
     $persistentStore.write(text, TEMPLATE_KEY);
     notify("CMCC template updated",
       "Number ending " + String(tpl.tel).slice(-4) + " (region " + (tpl.prov || "?") + "/" + (tpl.city || "?") + "). Daily check-in at 00:01.");

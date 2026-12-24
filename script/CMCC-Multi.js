@@ -113,10 +113,10 @@ function loadTemplates() {
 function saveTemplate(tpl) {
   const map = parseJson($persistentStore.read(TEMPLATES_KEY) || "") || {};
   const key = telHash(tpl.tel);
-  const prev = map[key] ? JSON.stringify(map[key]) : "";
+  const prevXk = map[key] ? map[key].xk : "";
   map[key] = tpl;
   $persistentStore.write(JSON.stringify(map), TEMPLATES_KEY);
-  return prev !== JSON.stringify(tpl);
+  return prevXk !== tpl.xk;
 }
 
 // ---------- template capture (one-key and SMS-code login) ----------
