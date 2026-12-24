@@ -9,7 +9,8 @@
 #!type = normal
 
 [Script]
-cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="CMCC Check-in", timeout=1200
+cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot0") with tag="CMCC Check-in A", timeout=1200
+cron "11 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot1") with tag="CMCC Check-in B", timeout=1200
 cron "5 12 * * 6" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "draw") with tag="CMCC Saturday Lottery", timeout=300
 request if ${url} ~= /^https:\/\/client\.app\.coc\.10086\.cn\/biz-orange\/LN\/uam(onekey|randcode)login\// && ${request.method} == "POST" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="CMCC Template Capture", timeout=10, requires_body=true
 
