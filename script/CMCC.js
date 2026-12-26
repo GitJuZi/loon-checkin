@@ -1,22 +1,13 @@
-// CMCC daily check-in for Loon, v2.9, single account, dual schedule.
-// Each run mints a fresh session via autoLogin from a captured template
-// (no keepalive), then checks in and claims rewards, reusing the same
-// session for AI-bean tasks, top-tier phone-credit coupon exchange
-// (5 -> 2 -> 1.5 -> 1 CNY; the 0.5 tier and recharge bonus coupons are
-// skipped; exchange is irreversible), the AI seedling activity, weekly
-// rating rewards, Wednesday recharge-day puzzles, and bonus activities
-// (Saturday game center / drama / play-to-win). Extra steps never affect
-// the check-in result if they fail.
-// Schedule: daily 00:01 full run (no argument, or argument=full);
-// Saturday 12:05 argument=draw runs only the bonus-activity lottery.
-// The full run executes at most once per day; draw is not limited.
-// The template is captured automatically on app cold start
-// (uamonekeylogin request) and stored only in Loon local storage,
-// overwriting the previous one. Ticket "t" lasts about 30 days and is
-// invalidated by logout/re-login; cold-start the app to recapture.
-// API flow based on mli84/cmcc-auto-checkin.
-// Note: a few server-side match strings are written as unicode escapes
-// because the server returns Chinese names/messages for them.
+// 中国移动签到（单号版）for Loon。
+// 每次运行用抓取的登录模板现签新会话（无保活），签到领奖后复用同一会话做
+// AI豆任务、话费券兑换（5→2→1.5→1 元，0.5 元档和充值加赠券跳过，兑换不可逆）、
+// AI豆苗、评价奖励、周三充值日拼图、福利活动（周六游戏中心/短剧/玩游戏赢话费）、
+// 日日领好礼、周周有好礼。附加模块失败不影响签到结果。
+// 定时：每天 00:01 全量（无参数或 full），周六 12:05（draw）只跑福利活动抽奖。
+// 全量每天最多一次，抽奖不限。不要与多号版同时开启。
+// 模板在 App 冷启动登录时自动抓取，只存本地，约 30 天有效，退出/重登后冷启动重新抓取。
+// 接口流程参考 mli84/cmcc-auto-checkin。
+// 注：少数服务端匹配串写成 unicode 转义，因为服务端返回中文。
 
 const BASE = "https://wx.10086.cn";
 const MINT_URL = "https://client.app.coc.10086.cn/biz-orange/LN/uamonekeylogin/autoLogin";
@@ -33,7 +24,7 @@ const REQ_KEY = "tVkdaRWRY0ZkV1Vr", REQ_IV = "VjFSQ1ZtVkQxRTlQ";
 const RESP_KEY = "RYV0hCV1lV25KYVJ";
 const TOK_KEY = "bAIgvwAuA4tbDr9d", TOK_IV = "9791027341711819";
 
-function log(m) { console.log("[cmcc] " + m); }
+function log(m) { console.log("[中国移动] " + m); }
 function notify(t, b) { try { $notification.post(t, "", b || ""); } catch (e) {} }
 function parseJson(t) { try { return JSON.parse(t); } catch (e) { return null; } }
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -112,18 +103,18 @@ function captureTemplate() {
   let plain = null;
   try { plain = aesDec(b64dec(body), REQ_KEY, REQ_IV); } catch (e) {}
   const tpl = plain ? parseJson(plain) : null;
-  if (!tpl || !tpl.xk || !tpl.tel) { log("decrypted body has no xk/tel, skipping capture"); $done({}); return; }
+  if (!tpl || !tpl.xk || !tpl.tel) { log("解密后的请求体没有 xk/tel，跳过抓取"); $done({}); return; }
   if (String(tpl.tel).slice(-4) === "9999" && String(tpl.prov) === "100") {
-    log("anonymous placeholder template, skipping capture"); $done({}); return;
+    log("匿名占位模板，跳过抓取"); $done({}); return;
   }
   const prev = parseJson($persistentStore.read(TEMPLATE_KEY) || "") || {};
   const text = JSON.stringify(tpl);
   if (prev.xk !== tpl.xk) {
     $persistentStore.write(text, TEMPLATE_KEY);
-    notify("CMCC template updated",
-      "Number ending " + String(tpl.tel).slice(-4) + " (region " + (tpl.prov || "?") + "/" + (tpl.city || "?") + "). Daily check-in at 00:01.");
-    log("template updated, number ending " + String(tpl.tel).slice(-4));
-  } else log("template unchanged, number ending " + String(tpl.tel).slice(-4));
+    notify("中国移动模板已更新",
+      "尾号" + String(tpl.tel).slice(-4) + "（地区 " + (tpl.prov || "?") + "/" + (tpl.city || "?") + "）。每天 00:01 签到。");
+    log("模板已更新，尾号" + String(tpl.tel).slice(-4));
+  } else log("模板未变化，尾号" + String(tpl.tel).slice(-4));
   $done({});
 }
 
@@ -153,20 +144,20 @@ async function mintCookie(tpl) {
     Cookie: cookie,
   };
   const r = await http("post", MINT_URL, headers, b64enc(aesEnc(plain, REQ_KEY, REQ_IV)));
-  if (r.status === 403) throw new Error("mint gateway returned 403; template may be invalid, cold-start the app to recapture");
+  if (r.status === 403) throw new Error("现签网关返回 403，模板可能已失效，冷启动 App 重新抓取");
   let resp = null;
   try { resp = parseJson(aesDec(b64dec(r.body), RESP_KEY, REQ_IV)); } catch (e) {}
-  if (!resp) throw new Error("cannot decrypt mint response (HTTP " + r.status + ")");
+  if (!resp) throw new Error("现签响应解密失败（HTTP " + r.status + ")");
   if (String(resp.retCode) !== "000000") {
     const code = String(resp.retCode);
     let hint = resp.retDesc || "";
-    if (code === "213245") hint += " (ticket expired; log in again in the app, then cold-start it to recapture the template)";
-    if (code === "214100" || code === "214103") hint += " (risk control; disable the script, finish verification in the app, wait at least a day)";
-    throw new Error("mint failed " + code + " " + hint);
+    if (code === "213245") hint += "（票据已过期，在 App 重新登录后冷启动重新抓取模板）";
+    if (code === "214100" || code === "214103") hint += "（触发风控，停用脚本，在 App 完成验证，至少等一天）";
+    throw new Error("现签失败 " + code + " " + hint);
   }
   const setCookie = headerVal(r.headers, "set-cookie");
   const joined = Array.isArray(setCookie) ? setCookie.join("; ") : String(setCookie || "");
-  if (joined.indexOf("JSESSIONID=") < 0) throw new Error("mint succeeded but response has no new session cookie");
+  if (joined.indexOf("JSESSIONID=") < 0) throw new Error("现签成功但响应没有新的会话 Cookie");
   return joined;
 }
 
@@ -176,7 +167,7 @@ async function exchangeSession(appToken, tpl, actUrl) {
   const loginResp = await http("get", BASE + "/qwhdsso/login?dlwmh=true&actUrl=" + encodeURIComponent(actUrl),
     { "user-agent": WEB_UA, "accept-language": "zh-CN,zh-Hans;q=0.9" });
   const m = String(loginResp.body).match(/loginPath\s*=\s*'([^']+)'/);
-  if (!m) throw new Error("login page returned no sid; SSO entry may have changed");
+  if (!m) throw new Error("登录页没有返回 sid，SSO 入口可能已变更");
   const loginUrl = m[1].indexOf("/qwhdsso") === 0 ? BASE + m[1] : BASE + "/qwhdsso" + m[1];
   const body = {
     provinceCode: tpl.prov || "",
@@ -191,14 +182,14 @@ async function exchangeSession(appToken, tpl, actUrl) {
   const r = await http("post", loginUrl,
     { "user-agent": WEB_UA, "content-type": "application/json;charset=UTF-8" }, JSON.stringify(body));
   const resp = parseJson(r.body) || {};
-  if (resp.code !== "SUCCESS") throw new Error("appTokenLogin failed: " + (resp.code || "?") + " " + (resp.msg || ""));
+  if (resp.code !== "SUCCESS") throw new Error("appTokenLogin 失败：" + (resp.code || "?") + " " + (resp.msg || ""));
   const data = resp.data || {};
-  if (!data.url || data.url.indexOf(BASE) !== 0) throw new Error("no activity page URL returned");
+  if (!data.url || data.url.indexOf(BASE) !== 0) throw new Error("没有返回活动页地址");
   const page = await http("get", data.url, { "user-agent": WEB_UA, "accept-language": "zh-CN,zh-Hans;q=0.9" });
   const sc = headerVal(page.headers, "set-cookie");
   const joined = Array.isArray(sc) ? sc.join(", ") : String(sc || "");
   const cm = joined.match(/([A-Za-z0-9_]*SESSION_TOKEN)=([^;,\s]+)/i);
-  if (!cm) throw new Error("no activity session token obtained");
+  if (!cm) throw new Error("没有拿到活动会话令牌");
   return { cookie: cm[1] + "=" + cm[2], referer: data.url };
 }
 
@@ -218,7 +209,7 @@ function apiHeaders(session) {
 async function markStatus(session) {
   const r = await http("post", BASE + "/qwhdhub/api/mark/mark31/markstatus", apiHeaders(session), "{}");
   const resp = parseJson(r.body) || {};
-  if (resp.code !== "SUCCESS") throw new Error("markstatus failed: " + (resp.code || "?") + " " + (resp.msg || ""));
+  if (resp.code !== "SUCCESS") throw new Error("签到状态查询失败：" + (resp.code || "?") + " " + (resp.msg || ""));
   return resp.data || {};
 }
 
@@ -237,7 +228,7 @@ async function apiCall(session, path, body, referer) {
     if (referer) headers.referer = referer;
     const r = await http("post", BASE + path, headers, JSON.stringify(body || {}));
     const resp = parseJson(r.body);
-    return resp || { code: "HTTP_" + r.status, msg: "response is not JSON" };
+    return resp || { code: "HTTP_" + r.status, msg: "响应不是 JSON" };
   } catch (e) {
     return { code: "NETWORK_ERROR", msg: e.message };
   }
@@ -271,7 +262,7 @@ async function openHandshake(ctx, jtToken, scan, jumpUrl) {
         try { ctx.openSession = await exchangeSession(ctx.appToken, ctx.tpl, OPEN_TASK_ENTRY); break; }
         catch (e) { lastErr = e; }
       }
-      if (!ctx.openSession) throw lastErr || new Error("failed to establish hlwyxhdhub session");
+      if (!ctx.openSession) throw lastErr || new Error("建立 hlwyxhdhub 会话失败");
       s2 = ctx.openSession;
     }
     const getCt = async () => {
@@ -289,14 +280,14 @@ async function openHandshake(ctx, jtToken, scan, jumpUrl) {
     fin = await apiCall(s2, "/hlwyxhdhub/api/open/_pub/task/openFinish", { cToken: ct });
     return fin.code === "SUCCESS";
   } catch (e) {
-    log("open-platform handshake failed: " + e.message);
+    log("开放平台握手失败：" + e.message);
     return false;
   }
 }
 
 async function runMarkTasks(session, ctx) {
   const tl = await apiCall(session, "/qwhdhub/api/mark/task/taskList", {});
-  if (tl.code !== "SUCCESS") throw new Error("failed to fetch task list: " + (tl.code || "?") + " " + (tl.msg || ""));
+  if (tl.code !== "SUCCESS") throw new Error("获取任务列表失败：" + (tl.code || "?") + " " + (tl.msg || ""));
   const tasks = (tl.data || {}).tasks || [];
   const ext = tasks.filter((t) => t.status === 0 && t.taskClasifiName === "\u5916\u90e8\u5408\u4f5c\u533a");
   const todo = tasks.filter((t) => t.status === 0 && t.taskClasifiName !== "\u5916\u90e8\u5408\u4f5c\u533a");
@@ -309,7 +300,7 @@ async function runMarkTasks(session, ctx) {
     await sleep(300);
   }
   if (!todo.length) {
-    return "AI-bean tasks: nothing to do" + (got ? ", claimed " + got + " leftover +" + beans + " beans" : "") +
+    return "AI豆任务：无待做任务" + (got ? "，已领取 " + got + "，剩余 +" + beans + " 豆" : "") +
       (ext.length ? " (" + ext.length + " external-partner tasks skipped)" : "");
   }
 
@@ -349,18 +340,18 @@ async function runMarkTasks(session, ctx) {
     if (done || (r && r.code === "SUCCESS")) {
       const aw = await apiCall(session, "/qwhdhub/api/mark/task/getTaskAward", { taskId: tid });
       const n = aw.code === "SUCCESS" ? Number((aw.data || {}).awardNum) || 0 : 0;
-      log("AI-bean task done: " + (t.taskName || tid) + " +" + n);
+      log("AI豆任务完成：" + (t.taskName || tid) + " +" + n);
       got++; beans += n;
     } else {
       skipped++;
-      log("AI-bean task skipped: " + (t.taskName || tid) + " " + ((r && (r.code + " " + (r.msg || ""))) || ""));
+      log("AI豆任务跳过：" + (t.taskName || tid) + " " + ((r && (r.code + " " + (r.msg || ""))) || ""));
     }
     await sleep(400);
   }
-  return "AI-bean tasks: " + todo.length + " pending, " + got + " done" +
-    (beans ? " +" + beans + " beans" : "") +
-    (skipped ? ", " + skipped + " skipped" : "") +
-    (ext.length ? ", " + ext.length + " external-partner tasks excluded" : "");
+  return "AI豆任务：" + todo.length + " 个待做，" + got + " 个完成" +
+    (beans ? " +" + beans + " 豆" : "") +
+    (skipped ? ", " + skipped + " 个跳过" : "") +
+    (ext.length ? ", " + ext.length + " 个外部合作任务已排除" : "");
 }
 
 // early=true runs before the AI-bean tasks, right after check-in, so a
@@ -372,7 +363,7 @@ async function runMarkTasks(session, ctx) {
 async function runGold(session, early) {
   const fetchState = async () => {
     const resp = await apiCall(session, "/qwhdhub/api/mark/task/getExchangeList", { channel: "app" });
-    if (resp.code !== "SUCCESS") throw new Error("failed to fetch exchange list: " + (resp.code || "?") + " " + (resp.msg || ""));
+    if (resp.code !== "SUCCESS") throw new Error("获取兑换列表失败：" + (resp.code || "?") + " " + (resp.msg || ""));
     const data = resp.data || {};
     return { balance: Number(data.currentFee) || 0, prizes: Array.isArray(data.prizes) ? data.prizes : [] };
   };
@@ -397,7 +388,7 @@ async function runGold(session, early) {
     }
     if (!ceiling || (Number(ceiling.cost) || 0) > initialBalance) return [];
   }
-  const lines = [(early ? "Early exchange, AI-bean balance " : "AI-bean balance ") + initialBalance];
+  const lines = [(early ? "提前兑换，AI豆余额 " : "AI豆余额 ") + initialBalance];
   const exchanged = [], failed = [];
   const soldOut = {}; // tiers judged sold out by checkStock are not retried this round
   for (let round = 0; round < 8; round++) {
@@ -407,29 +398,29 @@ async function runGold(session, early) {
     const stock = await apiCall(session, "/qwhdhub/api/mark/task/checkStock", { prizeId: target.id });
     const left = (stock.data || {}).stock;
     if (typeof left !== "number" || left <= GOLD_MIN_STOCK) {
-      log(target.name + " low stock (" + left + "), trying next tier");
+      log(target.name + " 库存不足（" + left + "），尝试下一档");
       soldOut[target.name] = true;
       continue;
     }
     const resp = await apiCall(session, "/qwhdhub/api/mark/task/exchange", { prizeId: target.id });
     if (resp.code === "SUCCESS") {
       exchanged.push(target.name);
-      lines.push("Exchanged " + target.name + "; redeem it under My Prizes in the app");
+      lines.push("已兑换 " + target.name + "，在 App「我的奖品」里领取");
       await sleep(1000);
       continue;
     }
     const err = resp.data;
-    const reason = err === 1 ? "internal staff accounts are not eligible"
-      : (err === 2 || err === 3) ? "sold out today" : "unknown error code " + err;
-    lines.push("Exchange of " + target.name + " failed: " + reason);
+    const reason = err === 1 ? "内部员工账号不可兑换"
+      : (err === 2 || err === 3) ? "今日已兑完" : "未知错误码 " + err;
+    lines.push("兑换 " + target.name + " 失败：" + reason);
     failed.push(target.name);
     soldOut[target.name] = true;
     if (err === 1) break;
   }
-  if (!exchanged.length && !failed.length) lines.push("No exchangeable tier this time (not enough beans / already exchanged / sold out)");
+  if (!exchanged.length && !failed.length) lines.push("本次无可兑换档位（豆不够 / 已兑换 / 已兑完）");
   else {
     const after = await fetchState().catch(() => null);
-    if (after) lines[0] = (early ? "Early exchange, AI-bean balance " : "AI-bean balance ") + initialBalance + " -> " + after.balance;
+    if (after) lines[0] = (early ? "提前兑换，AI豆余额 " : "AI豆余额 ") + initialBalance + " -> " + after.balance;
   }
   return lines;
 }
@@ -454,7 +445,7 @@ async function seedPost(token, path, body) {
       origin: "https://dev.coc.10086.cn", referer: SEED_PAGE,
       "accept-language": "zh-CN,zh-Hans;q=0.9", phone: token,
     }, JSON.stringify(body || {}));
-    return parseJson(r.body) || { resultCode: "HTTP_" + r.status, msg: "response is not JSON" };
+    return parseJson(r.body) || { resultCode: "HTTP_" + r.status, msg: "响应不是 JSON" };
   } catch (e) { return { resultCode: "NETWORK_ERROR", msg: e.message }; }
 }
 
@@ -463,12 +454,12 @@ async function runSeed(ctx) {
   // needed). Shared with the coc3 modules via ctx cache: one exchange.
   let token;
   try { token = await getCoc3Token(ctx, SEED_PAGE); }
-  catch (e) { throw new Error("seedling token exchange failed (minted session not accepted)"); }
+  catch (e) { throw new Error("AI豆苗令牌兑换失败（现签会话不被接受）"); }
 
   const growth = async () => {
     const r = await seedPost(token, "/api/activity/slgCredits/queryGrowthValue", { activityId: SEED_ACTIVITY });
     if (r.resultCode === -516 || String(r.msg || "").indexOf("\u767b\u5f55") >= 0)
-      throw new Error("seedling login invalid: " + (r.msg || r.resultCode));
+      throw new Error("AI豆苗登录失效：" + (r.msg || r.resultCode));
     return r.resultCode === 0 ? (r.data || {}).growthValue : null;
   };
   const before = await growth();
@@ -480,14 +471,14 @@ async function runSeed(ctx) {
   const info = await seedPost(token, "/cmpp-manage/task/getTaskSignInfo",
     { taskId: SEED_SIGN_TASK, needQyCredits: 1, needLimit: 0 });
   if (info.resultCode !== 0) {
-    lines.push("Seedling sign-in: failed to fetch info " + info.resultCode + " " + (info.msg || ""));
+    lines.push("AI豆苗签到：获取信息失败 " + info.resultCode + " " + (info.msg || ""));
   } else {
     const count = Number((info.data || {}).accumulateCount) || 0;
     const save = (c) => $persistentStore.write(
       JSON.stringify({ lastSignDate: today, lastSignCount: c }), SEED_STATE_KEY);
-    if (state.lastSignDate === today) lines.push("Seedling sign-in: already signed today (local record)");
-    else if (state.lastSignCount != null && count > state.lastSignCount) { save(count); lines.push("Seedling sign-in: already signed today (day count increased)"); }
-    else if (state.lastSignCount == null && count > 0) { save(count); lines.push("Seedling sign-in: existing record found, not signing again today"); }
+    if (state.lastSignDate === today) lines.push("AI豆苗签到：今日已签（本地记录）");
+    else if (state.lastSignCount != null && count > state.lastSignCount) { save(count); lines.push("AI豆苗签到：今日已签（天数已增加）"); }
+    else if (state.lastSignCount == null && count > 0) { save(count); lines.push("AI豆苗签到：已有签到记录，今日不再签"); }
     else {
       const resp = await seedPost(token, "/cmpp-manage/task/accumulateSign", {
         taskId: SEED_SIGN_TASK, channelCode: SEED_CHANNEL, needLimit: 0,
@@ -500,25 +491,25 @@ async function runSeed(ctx) {
       const awards = resp.data;
       if (resp.resultCode === 0 && Array.isArray(awards) && awards.length) {
         save(count + 1);
-        lines.push("Seedling sign-in: success " + awards.map((a) => a.awardName || "reward").join(", "));
+        lines.push("AI豆苗签到：成功 " + awards.map((a) => a.awardName || "奖励").join(", "));
       } else if ([500, 502].indexOf(resp.resultCode) >= 0 ||
                  /\u5df2\u7b7e|\u91cd\u590d/.test(String(resp.msg || ""))) {
         save(count);
-        lines.push("Seedling sign-in: already signed today (" + (resp.msg || resp.resultCode) + ")");
-      } else lines.push("Seedling sign-in: failed " + resp.resultCode + " " + (resp.msg || ""));
+        lines.push("AI豆苗签到：今日已签（" + (resp.msg || resp.resultCode) + ")");
+      } else lines.push("AI豆苗签到：失败 " + resp.resultCode + " " + (resp.msg || ""));
     }
   }
 
   // Tasks: 1 browse/live, 2 share, 4/5 claim-follow attempts; 3 subscribe and 6 invite are skipped
   const tl = await seedPost(token, "/cmpp-manage/task/getGrowthTaskList", { taskListId: SEED_TASK_LIST });
   if (tl.resultCode !== 0) {
-    lines.push("Seedling tasks: failed to fetch list " + tl.resultCode + " " + (tl.msg || ""));
+    lines.push("AI豆苗任务：获取列表失败 " + tl.resultCode + " " + (tl.msg || ""));
   } else {
     const todo = (tl.data || []).filter((t) => t.isFinish === 0);
     let done = 0, skipped = 0;
     const accepted = [];
     for (const t of todo) {
-      const title = t.taskMainTitle || ("task " + t.taskId);
+      const title = t.taskMainTitle || ("任务 " + t.taskId);
       const m = String(t.unfinishRedirectUrl || "").match(/\/online\/([^/?#]+)/);
       const target = m ? m[1] : "";
       if ([3, 6].indexOf(t.taskType) >= 0 || [1, 2, 4, 5].indexOf(t.taskType) < 0 ||
@@ -533,8 +524,8 @@ async function runSeed(ctx) {
         await sleep(5000); resp = await doTask();
       }
       if (resp.resultCode === 0 && (resp.data == null || resp.data === true)) {
-        done++; accepted.push(t.taskId); log("seedling task reported: " + title);
-      } else { skipped++; log("seedling task skipped: " + title + " " + (resp.msg || resp.data || resp.resultCode)); }
+        done++; accepted.push(t.taskId); log("AI豆苗任务已上报：" + title);
+      } else { skipped++; log("AI豆苗任务跳过：" + title + " " + (resp.msg || resp.data || resp.resultCode)); }
       await sleep(1000);
     }
     if (accepted.length) {
@@ -542,16 +533,16 @@ async function runSeed(ctx) {
       const chk = await seedPost(token, "/cmpp-manage/task/getGrowthTaskList", { taskListId: SEED_TASK_LIST });
       if (chk.resultCode === 0) {
         const still = (chk.data || []).filter((t) => accepted.indexOf(t.taskId) >= 0 && t.isFinish !== 1);
-        if (still.length) lines.push("Seedling tasks: " + still.length + " awaiting status refresh (rewards may be on the way)");
+        if (still.length) lines.push("AI豆苗任务：" + still.length + " 个等待状态刷新（奖励可能在路上）");
       }
     }
-    lines.push("Seedling tasks: " + done + " done" + (skipped ? ", " + skipped + " skipped (subscribe/invite/follow not automated)" : ""));
+    lines.push("AI豆苗任务：" + done + " 个完成" + (skipped ? ", " + skipped + " 个跳过（订阅/邀请/关注类不自动做）" : ""));
   }
 
   // Collect sunshine bubbles
   const home = await seedPost(token, "/api/activity/slgCredits/getSlgCreditsHomePage", { activityId: SEED_ACTIVITY });
   if (home.resultCode !== 0) {
-    lines.push("Sunshine: failed to fetch pending bubbles " + home.resultCode + " " + (home.msg || ""));
+    lines.push("阳光：获取待收气泡失败 " + home.resultCode + " " + (home.msg || ""));
   } else {
     const records = (home.data || {}).unreceivedCreditsVOList || [];
     let got = 0;
@@ -564,8 +555,8 @@ async function runSeed(ctx) {
       await sleep(500);
     }
     const after = await growth().catch(() => null);
-    lines.push("Sunshine: " + (before == null ? "?" : before) + " -> " + (after == null ? "?" : after) +
-      (got ? " (collected +" + got + ")" : " (nothing pending)"));
+    lines.push("阳光：" + (before == null ? "?" : before) + " -> " + (after == null ? "?" : after) +
+      (got ? "（已收取 +" + got + ")" : "（无待收）"));
   }
   return lines;
 }
@@ -614,7 +605,7 @@ async function getCoc3Token(ctx, referer) {
   }, JSON.stringify({ ticket: ctx.appToken, ticketType: 11, businessType: "RIGHTS_MARKET",
     wxoaType: "", m1: "", m2: "", s1: "", s2: "", from: "", jsid: ctx.appToken }));
   const token = ((parseJson(login.body) || {}).data || {}).token;
-  if (!token) throw new Error("coc3 token exchange failed (minted session not accepted)");
+  if (!token) throw new Error("coc3 令牌兑换失败（现签会话不被接受）");
   ctx.coc3Token = token;
   return token;
 }
@@ -628,13 +619,13 @@ async function coc3Post(ctx, path, body, referer) {
       origin: "https://dev.coc.10086.cn", referer: referer || SEED_PAGE,
       "accept-language": "zh-CN,zh-Hans;q=0.9", phone: token,
     }, JSON.stringify(body || {}));
-    return parseJson(r.body) || { resultCode: "HTTP_" + r.status, msg: "response is not JSON" };
+    return parseJson(r.body) || { resultCode: "HTTP_" + r.status, msg: "响应不是 JSON" };
   } catch (e) { return { resultCode: "NETWORK_ERROR", msg: e.message }; }
 }
 
 function chanceOf(data) {
   if (!data || typeof data !== "object") return null;
-  for (const k of ["remainTimes", "remain", "chance", "chances", "lotteryTimes",
+  for (const k of ["remainTimes", "remain", "chance", "抽奖机会", "lotteryTimes",
                    "drawTimes", "userChance", "remainChance", "times",
                    "residueLotteryCount", "residueCount", "residue",
                    "leftTimes", "surplusTimes", "availableTimes"]) {
@@ -658,11 +649,11 @@ async function runLucky(ctx) {
   const info = await coc3Post(ctx, "/cmpp-manage/task/getTaskSignInfo",
     { taskId: LUCKY_TASK_ID, needLimit: 0 }, LUCKY_PAGE);
   if (String(info.resultCode) !== "0")
-    throw new Error("lucky sign info failed: " + info.resultCode + " " + (info.msg || ""));
+    throw new Error("日日领好礼信息获取失败：" + info.resultCode + " " + (info.msg || ""));
   const d = info.data || {};
   let count = Number(d.accumulateCount) || 0;
-  if (d.signToday) lines.push("Lucky sign: already signed today, " + count + " days total");
-  else if (d.limitCount) lines.push("Lucky sign: sign limit reached, skipped");
+  if (d.signToday) lines.push("日日领好礼：今日已签，累计 " + count + " 天");
+  else if (d.limitCount) lines.push("日日领好礼：已达签到上限，跳过");
   else {
     const resp = await coc3Post(ctx, "/cmpp-manage/task/accumulateSign", {
       taskId: LUCKY_TASK_ID, channelCode: LUCKY_CHANNEL, needLimit: 0,
@@ -672,11 +663,11 @@ async function runLucky(ctx) {
       count++;
       const awards = Array.isArray(resp.data)
         ? resp.data.map((a) => a.awardName || a.skuName).filter(Boolean) : [];
-      lines.push("Lucky sign: signed, " + count + " days total" +
+      lines.push("日日领好礼：签到成功，累计 " + count + " 天" +
         (awards.length ? " (" + awards.join(", ") + ")" : ""));
     } else if (/\u5df2\u7b7e|\u91cd\u590d/.test(String(resp.msg || ""))) {
-      lines.push("Lucky sign: already signed today (" + resp.msg + ")");
-    } else lines.push("Lucky sign: sign failed " + resp.resultCode + " " + (resp.msg || ""));
+      lines.push("日日领好礼：今日已签（" + resp.msg + ")");
+    } else lines.push("日日领好礼：签到失败 " + resp.resultCode + " " + (resp.msg || ""));
   }
   for (const aid of LUCKY_LOTTERY_IDS) {
     const lr = await coc3Post(ctx, "/cmpp-manage/lottery/currentLottery",
@@ -684,16 +675,16 @@ async function runLucky(ctx) {
     const ld = (lr && lr.data) || {};
     const chance = chanceOf(ld);
     if (chance == null) {
-      log("lucky lottery " + aid + ": chance not reported (" +
-        (ld.resultMsg || lr.msg || lr.resultCode) + "), not drawing");
+      log("日日领好礼抽奖 " + aid + "：未报告剩余次数（" +
+        (ld.resultMsg || lr.msg || lr.resultCode) + "），不抽");
       continue;
     }
     if (chance <= 0) continue;
     const draw = await coc3Post(ctx, "/cmpp-manage/lottery/draw",
       { activityId: aid, scene: 1, channelCode: LUCKY_CHANNEL }, LUCKY_PAGE);
-    lines.push("Lucky lottery " + aid + ": " + (String(draw.resultCode) === "0"
-      ? "drew" + (prizeNameOf(draw) ? " " + prizeNameOf(draw) : "")
-      : "draw failed " + draw.resultCode + " " + (draw.msg || "") + " (endpoint unconfirmed)"));
+    lines.push("日日领好礼抽奖 " + aid + ": " + (String(draw.resultCode) === "0"
+      ? "抽中" + (prizeNameOf(draw) ? " " + prizeNameOf(draw) : "")
+      : "抽奖失败 " + draw.resultCode + " " + (draw.msg || "") + "（接口未确认）"));
     await sleep(1000);
   }
   return lines;
@@ -713,14 +704,14 @@ async function lotteryProbe(ctx, slug, channel, page) {
     act.id || d.id || null;
   if (!activityId)
     return { stage: "currentLottery", code: cur.resultCode,
-             msg: d.resultMsg || cur.msg || "no activityId in response" };
+             msg: d.resultMsg || cur.msg || "响应没有 activityId" };
   const res = await coc3Post(ctx, "/cmpp-manage/lottery/residueLotteryCount",
     { activityId, id: activityId, scene: 1, channelCode: channel }, page);
   const rd = (res && res.data != null) ? res.data : {};
   const chance = typeof rd === "number" ? rd : chanceOf(rd);
   if (chance == null)
     return { stage: "residueLotteryCount", code: res.resultCode,
-             msg: (rd && rd.resultMsg) || res.msg || "remaining count not reported" };
+             msg: (rd && rd.resultMsg) || res.msg || "未报告剩余次数" };
   return { activityId, chance, tasks: Array.isArray(d.tasks) ? d.tasks : [] };
 }
 
@@ -732,8 +723,8 @@ async function lotteryProbe(ctx, slug, channel, page) {
 async function runWeeklyFlip(ctx) {
   let p = await lotteryProbe(ctx, WEEKLY_SLUG, WEEKLY_CHANNEL, WEEKLY_PAGE);
   if (p.stage)
-    return ["Weekly flip: skipped at " + p.stage + " (code " + p.code +
-      " " + p.msg + "); browse tasks not automated"];
+    return ["周周有好礼：跳过于 " + p.stage + "（代码 " + p.code +
+      " " + p.msg + "）；浏览任务未自动化"];
   const lines = [];
   let reported = 0;
   for (const t of p.tasks) {
@@ -745,8 +736,8 @@ async function runWeeklyFlip(ctx) {
     await sleep(800);
   }
   if (p.tasks.length)
-    lines.push("Weekly flip browse tasks: " + reported + " reported" +
-      (reported < p.tasks.length ? ", rest need in-app jumps and were skipped" : ""));
+    lines.push("周周有好礼浏览任务：" + reported + " 个已上报" +
+      (reported < p.tasks.length ? "，其余需 App 内跳转，已跳过" : ""));
   if (reported) {
     const p2 = await lotteryProbe(ctx, WEEKLY_SLUG, WEEKLY_CHANNEL, WEEKLY_PAGE);
     if (!p2.stage) p = p2;
@@ -757,7 +748,7 @@ async function runWeeklyFlip(ctx) {
     const draw = await coc3Post(ctx, "/cmpp-manage/lottery/draw",
       { activityId: p.activityId, scene: 1, channelCode: WEEKLY_CHANNEL }, WEEKLY_PAGE);
     if (String(draw.resultCode) !== "0") {
-      lines.push("Weekly flip: draw failed " + draw.resultCode + " " + (draw.msg || "") + " (endpoint unconfirmed)");
+      lines.push("周周有好礼：翻牌失败 " + draw.resultCode + " " + (draw.msg || "") + "（接口未确认）");
       break;
     }
     flips++;
@@ -767,9 +758,9 @@ async function runWeeklyFlip(ctx) {
     if (p2.stage) { p = { activityId: p.activityId, chance: null, tasks: [] }; break; }
     p = p2;
   }
-  lines.push("Weekly flip: " + flips + " flips" +
+  lines.push("周周有好礼：翻了 " + flips + " 次" +
     (prizes.length ? " (" + prizes.join(", ") + ")" : "") +
-    ", chance left " + (p.chance == null ? "?" : p.chance));
+    "，剩余次数 " + (p.chance == null ? "?" : p.chance));
   return lines;
 }
 
@@ -778,7 +769,7 @@ async function qwhdCall(session, method, path, body) {
   try {
     const r = await http(method, BASE + path, apiHeaders(session),
       method === "post" ? JSON.stringify(body || {}) : null);
-    return parseJson(r.body) || { code: "HTTP_" + r.status, msg: "response is not JSON" };
+    return parseJson(r.body) || { code: "HTTP_" + r.status, msg: "响应不是 JSON" };
   } catch (e) { return { code: "NETWORK_ERROR", msg: e.message }; }
 }
 
@@ -793,10 +784,10 @@ async function runRate(ctx) {
   const st = (await qwhdCall(session, "get", "/qwhdhub/assess/markStatus")).data || {};
   if (st.chance) {
     const r = await qwhdCall(session, "get", "/qwhdhub/assess/assess?score=10&time=" + Date.now());
-    lines.push(r.code === "SUCCESS" ? "Rating: full-score rating submitted, +10 coins"
-      : "Rating: rating failed " + r.code + " " + (r.msg || ""));
+    lines.push(r.code === "SUCCESS" ? "评价奖励：满分评价已提交，+10 币"
+      : "评价奖励：评价失败 " + r.code + " " + (r.msg || ""));
     await sleep(500);
-  } else lines.push("Rating: already rated this week (last score " + (st.score != null ? st.score : "?") + ")");
+  } else lines.push("评价奖励：本周已评价（上次 " + (st.score != null ? st.score : "?") + ")");
   const acc = (await qwhdCall(session, "post", "/qwhdhub/account/query", {})).data || {};
   const balance = Number(acc.balance) || 0;
   const info = (await qwhdCall(session, "get", "/qwhdhub/activity/info")).data || {};
@@ -805,13 +796,13 @@ async function runRate(ctx) {
   const prizes = (info.prizes || []).filter((p) => statusMap[String(p.id)]);
   const target = prizes.find((p) => String(p.name || "").trim() === "2\u5143\u8bdd\u8d39\u5238") ||
     prizes.find((p) => String(p.name || "").indexOf("\u8bdd\u8d39") >= 0);
-  lines.push("Rating coin balance " + balance + ", exchanges left this month: " + (pz.remain != null ? pz.remain : "?"));
+  lines.push("评价币余额 " + balance + "，本月剩余兑换次数：" + (pz.remain != null ? pz.remain : "?"));
   if (target && balance >= (Number(target.exchangePrice) || 0) && Number(pz.remain) > 0) {
     const r = await qwhdCall(session, "get",
       "/qwhdhub/assess/redeem?prizeId=" + target.id + "&time=" + Date.now());
     lines.push(r.code === "SUCCESS"
-      ? "Rating: exchanged " + target.name + "; arrives within 48 hours, check My Prizes"
-      : "Rating: exchange failed " + r.code + " " + (r.msg || ""));
+      ? "评价奖励：已兑换 " + target.name + "；48 小时内到账，查看「我的奖品」"
+      : "评价奖励：兑换失败 " + r.code + " " + (r.msg || ""));
   }
   return lines;
 }
@@ -821,11 +812,11 @@ async function runRate(ctx) {
 // discount coupons (5% -> 10% -> 20% off, cleared at month end).
 // Invite/recharge/browse-check-in-page tasks are not automated.
 const WED_SKIP = { yqyh: 1, czhf: 1, llym: 1, dlhd: 1 };
-const WED_TIERS = { 1: "5% off coupon", 2: "10% off coupon", 3: "20% off coupon" };
+const WED_TIERS = { 1: "95折券", 2: "9折券", 3: "8折券" };
 const WED_RECEIVE = { 1: "r6", 2: "r5", 3: "r4" };
 async function wedCall(session, path, body) {
   const r = await qwhdCall(session, "post", "/hlwyxhdhub/api/wedrecharge/" + path, body || {});
-  if (String(r.code) !== "0") throw new Error(path + " failed: " + r.code + " " + (r.msg || ""));
+  if (String(r.code) !== "0") throw new Error(path + " 失败：" + r.code + " " + (r.msg || ""));
   return r.data || {};
 }
 function puzzleComplete(pieces) {
@@ -837,8 +828,8 @@ function puzzleText(state) {
   return Object.keys(pics).sort((a, b) => a - b).map((idx) => {
     const pieces = pics[idx] || {};
     const have = Object.values(pieces).filter((v) => /^\d+$/.test(String(v)) && Number(v) >= 1).length;
-    return "puzzle " + idx + " (" + (WED_TIERS[idx] || "") + ") " + have + "/" + Object.keys(pieces).length +
-      (puzzleComplete(pieces) ? " complete" : "");
+    return "拼图 " + idx + " (" + (WED_TIERS[idx] || "") + ") " + have + "/" + Object.keys(pieces).length +
+      (puzzleComplete(pieces) ? " 已完成" : "");
   }).join(", ");
 }
 async function runWed(ctx) {
@@ -849,14 +840,14 @@ async function runWed(ctx) {
   await wedCall(s, "queryActivityInfo");
   let state = await wedCall(s, "queryPictureActInfo");
   const tasks = await wedCall(s, "taskList");
-  const lines = ["Wednesday recharge: " + state.drawTimes + " draws left, " + puzzleText(state)];
+  const lines = ["周三充值日：剩余抽奖 " + state.drawTimes + " 次，" + puzzleText(state)];
   let doneTasks = 0, skipped = 0;
   for (const t of (Array.isArray(tasks) ? tasks : [])) {
     if (WED_SKIP[t.taskId] || t.status === 2) continue;
     if (t.requireTimes > 0 && (t.completedTimes || 0) >= t.requireTimes) continue;
     let ok = false;
     try { await wedCall(s, "finishTask", { taskId: t.taskId }); ok = true; }
-    catch (e) { log("Wednesday task direct report rejected " + t.taskId + ": " + e.message); }
+    catch (e) { log("周三任务直接上报被拒 " + t.taskId + ": " + e.message); }
     if (!ok) {
       try {
         const jt = await wedCall(s, "getJtToken", { taskId: t.taskId });
@@ -866,38 +857,38 @@ async function runWed(ctx) {
           const cur = (await wedCall(s, "taskList")).find((x) => x.taskId === t.taskId);
           ok = !!cur && cur.status === 2;
         }
-      } catch (e) { log("Wednesday task handshake failed " + t.taskId + ": " + e.message); }
+      } catch (e) { log("周三任务握手失败 " + t.taskId + ": " + e.message); }
     }
     if (ok) doneTasks++; else skipped++;
     await sleep(800);
   }
   if (doneTasks || skipped)
-    lines.push("Wednesday tasks: " + doneTasks + " done" + (skipped ? ", " + skipped + " unfinished" : "") +
-      " (invite/recharge/browse tasks not automated)");
+    lines.push("周三任务：" + doneTasks + " 个完成" + (skipped ? ", " + skipped + " 个未完成" : "") +
+      "（邀请/充值/浏览类不自动做）");
   let draws = 0;
   for (let i = 0; i < 30; i++) {
     state = await wedCall(s, "queryPictureActInfo");
     if (!(Number(state.drawTimes) > 0)) break;
     const active = Number(state.activeIndex) || 1;
     if (puzzleComplete((state.pictureList || {})[String(active)])) {
-      lines.push("Wednesday draw: puzzle " + active + " complete, keeping " + state.drawTimes + " draws unused");
+      lines.push("周三抽奖：拼图 " + active + " 已完成，保留 " + state.drawTimes + " 次抽奖不用");
       break;
     }
     const r = await qwhdCall(s, "post", "/hlwyxhdhub/api/wedrecharge/drawPicture", { round: "dp" + active });
-    if (String(r.code) !== "0") { lines.push("Wednesday draw: stopped " + r.code + " " + (r.msg || "")); break; }
+    if (String(r.code) !== "0") { lines.push("周三抽奖：已停止 " + r.code + " " + (r.msg || "")); break; }
     draws++;
     await sleep(1200);
   }
   state = await wedCall(s, "queryPictureActInfo");
-  if (draws) lines.push("Wednesday draw: drew " + draws + " times, " + puzzleText(state) + ", " + state.drawTimes + " left");
+  if (draws) lines.push("周三抽奖：抽了 " + draws + " 次，" + puzzleText(state) + ", " + state.drawTimes + " 次剩余");
   for (const idx of Object.keys(state.pictureList || {}).sort((a, b) => a - b)) {
     if (!puzzleComplete(state.pictureList[idx]) || !WED_RECEIVE[idx]) continue;
     const r = await qwhdCall(s, "post", "/hlwyxhdhub/api/wedrecharge/receiveNew", { round: WED_RECEIVE[idx] });
     if (String(r.code) === "0") {
       const prizes = ((r.data || {}).actPrizes || []).map((p) => p.prizeName).filter(Boolean);
-      lines.push("Wednesday claim: " + WED_TIERS[idx] + " claimed" + (prizes.length ? " (" + prizes.join(", ") + ")" : "") + "; use before month end");
-    } else if (String(r.msg || "").indexOf("\u5df2\u9886\u53d6") >= 0) lines.push("Wednesday claim: " + WED_TIERS[idx] + " already claimed");
-    else lines.push("Wednesday claim: " + WED_TIERS[idx] + " " + (r.msg || r.code));
+      lines.push("周三领取：" + WED_TIERS[idx] + " 已领取" + (prizes.length ? " (" + prizes.join(", ") + ")" : "") + "；月底前使用");
+    } else if (String(r.msg || "").indexOf("\u5df2\u9886\u53d6") >= 0) lines.push("周三领取：" + WED_TIERS[idx] + " 已领取过");
+    else lines.push("周三领取：" + WED_TIERS[idx] + " " + (r.msg || r.code));
     await sleep(1000);
   }
   return lines;
@@ -909,24 +900,24 @@ async function runWed(ctx) {
 // 12:05 draw run spends them), drama rewards check-in + video tasks
 // (chances open on Sunday, inside the 00:01 window), weekly play-to-win.
 const GAME_ACTS = [
-  { name: "Saturday game center", entry: BASE + "/qwhdhub/diy-client/1126086939?A_C_CODE=pXMkQhEmZ7&channelId=P00000119581",
+  { name: "周六游戏中心", entry: BASE + "/qwhdhub/diy-client/1126086939?A_C_CODE=pXMkQhEmZ7&channelId=P00000119581",
     signDo: ["post", "/qwhdhub/api/diySaturdayGame/clockIn"], signQuery: ["post", "/qwhdhub/api/diySaturdayGame/getClockInStatus"],
     signed: (d) => !!d.signed || String(d.message || "").indexOf("\u5df2\u7b7e\u5230") >= 0,
     component: "50HQAg0-9YaSW4St7MDT",
-    lottery: { wallet: "remainGameVal", cost: 10, count: "remain", weekday: 6, startHour: 12, label: "game coins", stopOnMiss: true } },
-  { name: "Drama rewards", entry: BASE + "/qwhdhub/diy-client/1126082530?A_C_CODE=10hep1ZhkL&channelId=P00000119581",
+    lottery: { wallet: "remainGameVal", cost: 10, count: "remain", weekday: 6, startHour: 12, label: "游戏币", stopOnMiss: true } },
+  { name: "短剧奖励", entry: BASE + "/qwhdhub/diy-client/1126082530?A_C_CODE=10hep1ZhkL&channelId=P00000119581",
     signDo: ["get", "/qwhdhub/api/diyVideoDayRedesign/sign/doSign"], signQuery: ["get", "/qwhdhub/api/diyVideoDayRedesign/sign/querySignStatus"],
     signed: (d) => d.todaySignFlag === "1",
     component: "4EC96l0-9btuobajC9Yu", videoDay: true,
-    lottery: { wallet: "remain", cost: 1, count: null, weekday: 0, label: "chances", stopOnMiss: false } },
-  { name: "Play to win credit", entry: BASE + "/qwhdhub/diy-client/1126090514?A_C_CODE=aEvxYYAV3C&channelId=P00000119581",
+    lottery: { wallet: "remain", cost: 1, count: null, weekday: 0, label: "抽奖机会", stopOnMiss: false } },
+  { name: "玩游戏赢话费", entry: BASE + "/qwhdhub/diy-client/1126090514?A_C_CODE=aEvxYYAV3C&channelId=P00000119581",
     component: "7M6vIq0-TFMj5T-ZGjks" },
 ];
 async function diyTasks(session, component) {
   const resp = await qwhdCall(session, "get", "/qwhdhub/diyTask/list/" + component);
   const tasks = resp.data || [];
   if (!tasks.length && resp.code !== "SUCCESS")
-    return "token task list failed: " + resp.code + " " + (resp.msg || "");
+    return "令牌任务列表获取失败：" + resp.code + " " + (resp.msg || "");
   const todo = tasks.filter((t) => t.taskStage === "UNDO");
   let done = 0;
   for (const t of todo) {
@@ -937,33 +928,33 @@ async function diyTasks(session, component) {
     if (!cur || cur.taskStage === "DONE") done++;
     await sleep(1200);
   }
-  return "token tasks: " + todo.length + " pending, " + done + " done";
+  return "令牌任务：" + todo.length + " 个待做，" + done + " 个完成";
 }
 async function diyLottery(session, cfg) {
   const rem = await qwhdCall(session, "post", "/qwhdhub/diyLottery/period/remain/" + cfg.component, {});
-  if (rem.code !== "SUCCESS") return "lottery [" + cfg.label + "] balance query failed: " + rem.code;
+  if (rem.code !== "SUCCESS") return "抽奖[" + cfg.label + "] 余额查询失败：" + rem.code;
   const d = rem.data || {};
   const wallet = Number(d[cfg.wallet]) || 0;
   let n = Math.floor(wallet / cfg.cost);
   if (cfg.count) n = Math.min(n, Number(d[cfg.count]) || 0);
-  const head = "lottery [" + cfg.label + "] balance " + wallet + ", " + n + " draws available";
+  const head = "抽奖[" + cfg.label + "] 余额 " + wallet + ", " + n + " 次可抽";
   if (n <= 0) return head;
   const now = new Date();
   if ((cfg.weekday != null && now.getDay() !== cfg.weekday) ||
       (cfg.startHour && now.getHours() < cfg.startHour))
-    return head + ", window not open yet, nothing spent" + (cfg.startHour ? " (Saturday 12:05 run draws automatically)" : "");
+    return head + "，窗口未开，未消耗" + (cfg.startHour ? "（周六 12:05 自动抽）" : "");
   const results = [];
   for (let i = 0; i < n; i++) {
     const r = await qwhdCall(session, "get", "/qwhdhub/diyLottery/lotterySafely/" + cfg.component);
     const won = r.code === "SUCCESS" ? (r.data || [])[0] : null;
     if (won) results.push(won.prizeName || "?");
     else if (r.code === "SUCCESS" || r.code === "NOT_WON") {
-      results.push("no prize");
+      results.push("未中奖");
       if (cfg.stopOnMiss) break;
-    } else { results.push("failed (" + r.code + ")"); break; }
+    } else { results.push("失败（" + r.code + ")"); break; }
     await sleep(1500);
   }
-  return head + ", drew " + results.length + " times: " + results.join(" / ");
+  return head + "，抽了 " + results.length + " 次：" + results.join(" / ");
 }
 async function videoDay(session) {
   const listTasks = async () => {
@@ -977,10 +968,10 @@ async function videoDay(session) {
     return video.length ? video : (todo.length === 1 ? todo : []);
   };
   let tasks = await listTasks();
-  if (!tasks) return "failed to fetch video task list";
-  if (!tasks.length) return "video tasks already done today";
+  if (!tasks) return "获取视频任务列表失败";
+  if (!tasks.length) return "视频任务今日已完成";
   const ydrz = (await qwhdCall(session, "get", "/qwhdhub/user/getYDRZToken?targetSourceId=017027")).data || "";
-  if (!ydrz) return "video task failed: empty YDRZ ticket";
+  if (!ydrz) return "视频任务失败：YDRZ 票据为空";
   const loginR = await http("post", "https://v.cmcc-cs.cn/cmlive/api/user/auth/cmpassLoginByCmToken",
     { "user-agent": WEB_UA, accept: "application/json, text/plain, */*",
       "content-type": "application/json;charset=utf-8", origin: "https://v.cmcc-cs.cn",
@@ -988,7 +979,7 @@ async function videoDay(session) {
     JSON.stringify({ cmpassToken: ydrz }));
   const loginResp = parseJson(loginR.body) || {};
   const jwt = typeof loginResp.object === "string" ? loginResp.object : "";
-  if (loginResp.rtnCode !== "0" || !jwt) return "video task failed: video site login rejected " + (loginResp.rtnMsg || loginResp.rtnCode);
+  if (loginResp.rtnCode !== "0" || !jwt) return "视频任务失败：视频站登录被拒 " + (loginResp.rtnMsg || loginResp.rtnCode);
   const cmliveGet = async (path, jt) => {
     const r = await http("get", "https://v.cmcc-cs.cn/cmlive/api" + path, {
       "user-agent": WEB_UA, accept: "application/json, text/plain, */*",
@@ -1019,7 +1010,7 @@ async function videoDay(session) {
     okCount++;
     await sleep(1000);
   }
-  return okCount ? "video tasks done " + okCount + " times (+draw chances)" : "video tasks not completed";
+  return okCount ? "视频任务完成 " + okCount + " 次（+抽奖机会）" : "视频任务未完成";
 }
 async function runGames(ctx, drawOnly) {
   const lines = [];
@@ -1031,12 +1022,12 @@ async function runGames(ctx, drawOnly) {
       if (!drawOnly && act.signDo) {
         const st = await qwhdCall(session, act.signQuery[0], act.signQuery[1],
           act.signQuery[0] === "post" ? {} : null);
-        if (act.signed(st.data || {})) parts.push("already checked in today");
+        if (act.signed(st.data || {})) parts.push("今日已签到");
         else {
           const r = await qwhdCall(session, act.signDo[0], act.signDo[1],
             act.signDo[0] === "post" ? {} : null);
           parts.push(r.code === "SUCCESS" || String(r.msg || "").indexOf("\u5df2\u7b7e") >= 0
-            ? "check-in success" : "check-in failed " + (r.msg || r.code));
+            ? "签到成功" : "签到失败 " + (r.msg || r.code));
         }
       }
       if (!drawOnly && act.component) parts.push(await diyTasks(session, act.component));
@@ -1054,7 +1045,7 @@ async function runGames(ctx, drawOnly) {
 async function runCheckin(tpl) {
   const tail = String(tpl.tel).slice(-4);
   const appToken = await mintCookie(tpl);
-  log("number ending " + tail + " mint succeeded");
+  log("尾号" + tail + " 现签成功");
   const session = await exchangeSession(appToken, tpl);
   const today = todayStr();
   let status = await markStatus(session);
@@ -1062,21 +1053,21 @@ async function runCheckin(tpl) {
   const signed = (status.markstatus || []).some((d) => d.date === today && d.status === "1");
   const lines = [];
   if (signed) {
-    lines.push("Number ending " + tail + ": already checked in today, " + days + " days total");
+    lines.push("尾号" + tail + "：今日已签到，累计 " + days + " 天");
   } else {
     const r = await http("post", BASE + "/qwhdhub/api/mark/mark31/domark", apiHeaders(session), JSON.stringify({ date: today }));
     const result = parseJson(r.body) || {};
     if (result.code === "SUCCESS" || String(result.msg || "").indexOf("\u5df2\u7b7e") >= 0 || result.status === "HAVE_MARKED") {
       status = await markStatus(session).catch(() => status);
       days = (status.userinfo || {}).accumulateTimes;
-      lines.push("Number ending " + tail + ": check-in success, " + days + " days total");
+      lines.push("尾号" + tail + "：签到成功，累计 " + days + " 天");
       const prize = (result.data || {}).markPrize;
       if (prize && prize.name) {
-        const unit = prize.prizeCategory === "FLOW" ? "MB" : prize.prizeCategory === "FEE" ? " CNY" : "";
-        lines.push("  Won: " + prize.name + (prize.prizeValue ? " " + prize.prizeValue + unit : ""));
+        const unit = prize.prizeCategory === "FLOW" ? "MB" : prize.prizeCategory === "FEE" ? " 元" : "";
+        lines.push("  中奖：" + prize.name + (prize.prizeValue ? " " + prize.prizeValue + unit : ""));
       }
     } else {
-      throw new Error("check-in failed: " + (result.code || "?") + " " + (result.msg || ""));
+      throw new Error("签到失败：" + (result.code || "?") + " " + (result.msg || ""));
     }
   }
   for (const task of status.taskAwardChance || []) {
@@ -1085,10 +1076,10 @@ async function runCheckin(tpl) {
       const r = await http("post", BASE + "/qwhdhub/api/mark/mark31/taskAward/" + task.id, apiHeaders(session), "{}");
       const d = (parseJson(r.body) || {}).data || {};
       if (d.prizeName) {
-        const unit = d.prizeCategory === "FLOW" ? "MB" : d.prizeCategory === "FEE" ? " CNY" : "";
-        lines.push("  [reward] " + d.prizeName + (d.prizeValue ? " " + d.prizeValue + unit : ""));
+        const unit = d.prizeCategory === "FLOW" ? "MB" : d.prizeCategory === "FEE" ? " 元" : "";
+        lines.push("  [奖励] " + d.prizeName + (d.prizeValue ? " " + d.prizeValue + unit : ""));
       }
-    } catch (e) { log("reward claim failed task=" + task.id + ": " + e.message); }
+    } catch (e) { log("奖励领取失败 任务=" + task.id + ": " + e.message); }
     await sleep(1200);
   }
   // Extra steps: failures are only reported, never affect check-in
@@ -1096,36 +1087,36 @@ async function runCheckin(tpl) {
   try {
     for (const l of await runGold(session, true)) lines.push("  " + l);
   } catch (e) {
-    log("early AI-bean exchange failed: " + e.message);
-    lines.push("  Early exchange: " + e.message);
+    log("提前兑换AI豆失败：" + e.message);
+    lines.push("  提前兑换：" + e.message);
   }
   try {
     lines.push("  " + await runMarkTasks(session, ctx));
   } catch (e) {
-    log("AI-bean tasks failed: " + e.message);
-    lines.push("  AI-bean tasks: " + e.message);
+    log("AI豆任务失败：" + e.message);
+    lines.push("  AI豆任务：" + e.message);
   }
   try {
     for (const l of await runGold(session)) lines.push("  " + l);
   } catch (e) {
-    log("AI-bean exchange failed: " + e.message);
-    lines.push("  AI-bean exchange: " + e.message);
+    log("AI豆兑换失败：" + e.message);
+    lines.push("  AI豆兑换：" + e.message);
   }
-  for (const [name, fn] of [["Rating", runRate], ["Wednesday recharge", runWed], ["Bonus activities", runGames],
-     ["Lucky sign", runLucky],
-     ["Weekly flip", runWeeklyFlip]]) {
+  for (const [name, fn] of [["评价奖励", runRate], ["周三充值日", runWed], ["福利活动", runGames],
+     ["日日领好礼", runLucky],
+     ["周周有好礼", runWeeklyFlip]]) {
     try {
       for (const l of await fn(ctx)) lines.push("  " + l);
     } catch (e) {
-      log(name + " failed: " + e.message);
+      log(name + " 失败：" + e.message);
       lines.push("  " + name + ": " + e.message);
     }
   }
   try {
     for (const l of await runSeed(ctx)) lines.push("  " + l);
   } catch (e) {
-    log("AI seedling failed: " + e.message);
-    lines.push("  AI seedling: " + e.message);
+    log("AI豆苗失败：" + e.message);
+    lines.push("  AI豆苗：" + e.message);
   }
   return lines;
 }
@@ -1133,9 +1124,9 @@ async function runCheckin(tpl) {
 async function runDraw(tpl) {
   const tail = String(tpl.tel).slice(-4);
   const appToken = await mintCookie(tpl);
-  log("number ending " + tail + " mint succeeded (draw mode)");
+  log("尾号" + tail + " 现签成功（抽奖模式）");
   const ctx = { appToken, tpl, openSession: null };
-  const lines = ["Number ending " + tail + ": Saturday lottery"];
+  const lines = ["尾号" + tail + "：周六抽奖"];
   for (const l of await runGames(ctx, true)) lines.push("  " + l);
   return lines;
 }
@@ -1147,7 +1138,7 @@ async function main() {
   }
   const tpl = loadTemplate();
   if (!tpl) {
-    notify("CMCC check-in failed", "No template yet: kill the CMCC app and reopen it, wait for the template-updated notification");
+    notify("中国移动签到失败", "尚无模板：杀掉中国移动 App 后重新打开，等模板更新通知");
     $done();
     return;
   }
@@ -1156,30 +1147,30 @@ async function main() {
   if (mode === "draw") {
     try {
       const lines = await runDraw(tpl);
-      notify("CMCC Saturday lottery", lines.join("\n"));
+      notify("中国移动周六抽奖", lines.join("\n"));
       log(lines.join(" | "));
     } catch (e) {
-      log("lottery failed: " + e.message);
-      notify("CMCC lottery failed", "Number ending " + String(tpl.tel).slice(-4) + ": " + e.message);
+      log("抽奖失败：" + e.message);
+      notify("中国移动抽奖失败", "尾号" + String(tpl.tel).slice(-4) + ": " + e.message);
     }
     $done();
     return;
   }
   // Full-run dedupe: skip if already succeeded today (avoids double mint from overlapping schedules)
   if ($persistentStore.read(LAST_FULL_KEY) === todayStr()) {
-    log("full run already done today, skipping");
-    notify("CMCC already ran today", "Full run already completed today; skipping without minting again");
+    log("今日已跑完，跳过");
+    notify("中国移动今日已运行", "今日已跑完，跳过，不再现签");
     $done();
     return;
   }
   try {
     const lines = await runCheckin(tpl);
     $persistentStore.write(todayStr(), LAST_FULL_KEY);
-    notify("CMCC check-in done", lines.join("\n"));
+    notify("中国移动签到完成", lines.join("\n"));
     log(lines.join(" | "));
   } catch (e) {
-    log("check-in failed: " + e.message);
-    notify("CMCC check-in failed", "Number ending " + String(tpl.tel).slice(-4) + ": " + e.message);
+    log("签到失败：" + e.message);
+    notify("中国移动签到失败", "尾号" + String(tpl.tel).slice(-4) + ": " + e.message);
   }
   $done();
 }
