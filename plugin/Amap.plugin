@@ -1,15 +1,15 @@
-#!name = Amap Check-in
-#!desc = Daily mileage and growth-value check-in at 01:00. Capture: open Amap ride-hailing welfare center and profile page once.
+#!name = 高德签到
+#!desc = 每天 01:00 打车福利里程 + 会员成长值签到。抓取：打开高德 App 打车福利中心和「我的」会员等级入口各一次。脚本为上游第三方 MaYIHEI/paperclip，通知为中文。
 #!author = MaYIHEI
 #!homepage = https://github.com/MaYIHEI/paperclip
 #!category = 签到
-#!tag = Amap
+#!tag = 高德
 #!type = normal
 
 [Script]
-response if ${url} ~= /^https:\/\/m5(-zb)?\.amap\.com\/ws\/yuece\/openapi\/activity\/current\/query/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="Amap Cookie", requires_body=true
-request if ${url} ~= /^https:\/\/m5(-zb)?\.amap\.com\/ws\/(vip\/marketing-center\/member-card|user\/mileage\/signin\/calendar|member\/growth-value\/auto\/receive)/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="Amap Cookie", requires_body=true
-cron "0 1 * * *" then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="Amap Check-in", timeout=120
+response if ${url} ~= /^https:\/\/m5(-zb)?\.amap\.com\/ws\/yuece\/openapi\/activity\/current\/query/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="高德 Cookie 抓取", requires_body=true
+request if ${url} ~= /^https:\/\/m5(-zb)?\.amap\.com\/ws\/(vip\/marketing-center\/member-card|user\/mileage\/signin\/calendar|member\/growth-value\/auto\/receive)/i then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="高德 Cookie 抓取", requires_body=true
+cron "0 1 * * *" then script("https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/amap/amap.js") with tag="高德签到", timeout=120
 
 [MitM]
 hostname = m5.amap.com, m5-zb.amap.com

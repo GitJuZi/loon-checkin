@@ -1,18 +1,18 @@
-#!name = CMCC Check-in Multi
-#!desc = Multi-account: templates stored per number, capture via one-key or SMS-code login; daily 00:01 full run per account, Saturday 12:05 lottery per account. Do not enable together with the single-account plugin.
+#!name = 中国移动多号签到
+#!desc = 多号版：模板按号码分别保存，一键登录/验证码登录均可抓取；每天 00:01、00:11 拆分各跑一号，手动运行一次只跑一个未跑的号；周六 12:05 两号同轮抽奖。不要与单号版同时开启。
 #!author = Muse
 #!homepage = https://wx.10086.cn
 #!system = iOS,iPadOS
 #!loon_version = 3.5.1(988)
 #!category = 签到
-#!tag = CMCC
+#!tag = 中国移动
 #!type = normal
 
 [Script]
-cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot0") with tag="CMCC Check-in A", timeout=1200
-cron "11 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot1") with tag="CMCC Check-in B", timeout=1200
-cron "5 12 * * 6" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "draw") with tag="CMCC Saturday Lottery", timeout=300
-request if ${url} ~= /^https:\/\/client\.app\.coc\.10086\.cn\/biz-orange\/LN\/uam(onekey|randcode)login\// && ${request.method} == "POST" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="CMCC Template Capture", timeout=10, requires_body=true
+cron "1 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot0") with tag="中国移动签到（00:01）", timeout=1200
+cron "11 0 * * *" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "slot1") with tag="中国移动签到（00:11）", timeout=1200
+cron "5 12 * * 6" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js", "draw") with tag="中国移动周六抽奖", timeout=300
+request if ${url} ~= /^https:\/\/client\.app\.coc\.10086\.cn\/biz-orange\/LN\/uam(onekey|randcode)login\// && ${request.method} == "POST" then script("https://raw.githubusercontent.com/GitJuZi/loon-checkin/main/script/CMCC-Multi.js") with tag="中国移动模板抓取", timeout=10, requires_body=true
 
 [MitM]
 hostname = client.app.coc.10086.cn
